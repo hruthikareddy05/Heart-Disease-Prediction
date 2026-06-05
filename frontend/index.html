@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CardioSense — Early Heart Risk Analyzer</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="cardiobot.js"></script>
+<style>
+  :root {
+    --red:#E24B4A; --red-light:#FCEBEB; --red-dark:#A32D2D;
+    --green:#639922; --green-light:#EAF3DE; --green-dark:#3B6D11;
+    --amber:#BA7517; --amber-light:#FAEEDA; --amber-dark:#854F0B;
+    --teal:#1D9E75; --teal-light:#E1F5EE; --teal-dark:#0F6E56;
+    --gray:#888780; --gray-light:#F1EFE8; --gray-dark:#444441;
+    --text:#1a1a1a; --text-muted:#6b6b68; --text-hint:#999;
+    --bg:#fafaf8; --surface:#ffffff; --border:rgba(0,0,0,0.08);
+    --radius:16px; --radius-sm:10px;
+    --font-serif:'DM Serif Display',serif;
+    --font-sans:'DM Sans',sans-serif;
+    --shadow:0 2px 12px rgba(0,0,0,0.07);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:var(--font-sans);background:var(--bg);color:var(--text);min-height:100vh;}
+
+  /* NAV */
+  .nav{background:var(--surface);border-bottom:1px solid var(--border);padding:0 2rem;display:flex;align-items:center;justify-content:space-between;height:62px;position:sticky;top:0;z-index:100;box-shadow:0 1px 6px rgba(0,0,0,0.05);}
+  .nav-logo{font-family:var(--font-serif);font-size:1.4rem;color:var(--red-dark);display:flex;align-items:center;gap:8px;letter-spacing:-0.02em;}
+  .nav-logo .heart-icon{font-size:1.2rem;animation:heartbeat 2s ease-in-out infinite;}
+  @keyframes heartbeat{0%,100%{transform:scale(1);}14%{transform:scale(1.15);}28%{transform:scale(1);}}
+  .nav-right{display:flex;align-items:center;gap:12px;}
+  .nav-badge{font-size:11px;background:var(--red-light);color:var(--red-dark);padding:4px 12px;border-radius:20px;font-weight:500;}
+
+  /* PROGRESS */
+  .progress-bar{height:3px;background:var(--gray-light);position:fixed;top:62px;left:0;right:0;z-index:99;}
+  .progress-fill{height:100%;background:linear-gradient(90deg,var(--red),var(--amber));transition:width .5s ease;}
+
+  /* STEP INDICATORS */
+  .step-wrap{max-width:900px;margin:0 auto;padding:1.5rem 2rem 0;}
+  .steps{display:flex;align-items:flex-start;gap:0;}
+  .step-item{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;}
+  .step-item:not(:last-child)::after{content:'';position:absolute;top:13px;left:calc(50% + 14px);right:calc(-50% + 14px);height:2px;background:var(--border);transition:background .4s;}
+  .step-item.done:not(:last-child)::after{background:var(--green);}
+  .step-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;border:2px solid var(--border);background:var(--surface);color:var(--text-muted);transition:all .3s;z-index:1;}
+  .step-item.active .step-dot{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 0 0 4px rgba(226,75,74,.15);}
+  .step-item.done .step-dot{background:var(--green);border-color:var(--green);color:#fff;}
+  .step-label{font-size:10px;color:var(--text-hint);text-align:center;line-height:1.2;}
+  .step-item.active .step-label{color:var(--red-dark);font-weight:500;}
+  .step-item.done .step-label{color:var(--green-dark);}
+
+  /* MAIN */
+  main{max-width:900px;margin:0 auto;padding:2rem;}
+  .page{display:none;animation:fadeIn .4s ease;}
+  .page.active{display:block;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+
+  .page-title{font-family:var(--font-serif);font-size:2rem;margin-bottom:.3rem;letter-spacing:-0.02em;}
+  .page-subtitle{color:var(--text-muted);margin-bottom:2rem;font-size:.95rem;}
+
+  /* CARDS */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;margin-bottom:1.25rem;box-shadow:var(--shadow);}
+  .card-title{font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.09em;color:var(--text-muted);margin-bottom:1rem;display:flex;align-items:center;gap:6px;}
+  .card-title::before{content:'';display:block;width:3px;height:14px;background:var(--red);border-radius:2px;}
+
+  /* FORM */
+  .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;}
+  .form-group{display:flex;flex-direction:column;gap:6px;}
+  .form-group label{font-size:12.5px;font-weight:500;color:var(--text-muted);}
+  .form-group input,.form-group select,.form-group textarea{width:100%;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-sm);font-family:var(--font-sans);font-size:14px;background:var(--bg);color:var(--text);transition:border-color .2s,box-shadow .2s;outline:none;}
+  .form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(226,75,74,.1);}
+  .form-group textarea{resize:vertical;min-height:80px;}
+  .hint{font-size:11px;color:var(--text-hint);margin-top:2px;}
+
+  /* SLIDERS */
+  .range-row{display:flex;align-items:center;gap:12px;}
+  .range-row input[type=range]{flex:1;accent-color:var(--red);height:4px;}
+  .range-val{font-weight:600;font-size:1rem;min-width:52px;text-align:right;color:var(--red-dark);}
+
+  /* BMI BOX */
+  .bmi-box{background:var(--gray-light);border-radius:var(--radius-sm);padding:1rem 1.25rem;display:flex;gap:2rem;flex-wrap:wrap;margin-top:.5rem;}
+  .bmi-stat label{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;display:block;margin-bottom:2px;}
+  .bmi-stat span{font-size:1.6rem;font-weight:600;}
+
+  /* TOGGLE BUTTONS */
+  .toggle-group{display:flex;flex-wrap:wrap;gap:7px;margin-top:4px;}
+  .toggle-btn{padding:7px 14px;border:1px solid var(--border);border-radius:8px;font-size:13px;cursor:pointer;background:var(--surface);color:var(--text-muted);transition:all .2s;font-family:var(--font-sans);}
+  .toggle-btn:hover{border-color:var(--red);color:var(--red);}
+  .toggle-btn.selected{background:var(--red-light);border-color:var(--red);color:var(--red-dark);font-weight:500;}
+  .toggle-btn.yes.selected{background:var(--red-light);border-color:var(--red);color:var(--red-dark);}
+  .toggle-btn.no.selected{background:var(--green-light);border-color:var(--green);color:var(--green-dark);}
+
+  /* SYMPTOM CHIPS */
+  .sym-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.75rem;}
+  .sym-card{border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px;cursor:pointer;background:var(--surface);text-align:center;transition:all .2s;}
+  .sym-card:hover{border-color:var(--amber);background:var(--amber-light);}
+  .sym-card.selected{border-color:var(--red);background:var(--red-light);}
+  .sym-icon{font-size:1.5rem;margin-bottom:4px;}
+  .sym-label{font-size:12px;font-weight:500;color:var(--text-muted);}
+  .sym-card.selected .sym-label{color:var(--red-dark);}
+
+  /* FAMILY MEMBER */
+  .family-member{background:var(--gray-light);border-radius:var(--radius-sm);padding:1rem;margin-bottom:.75rem;border:1px solid var(--border);}
+  .member-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:.75rem;}
+  .member-name{font-weight:600;font-size:13px;color:var(--text);}
+  .remove-btn{width:26px;height:26px;border-radius:50%;border:1px solid var(--border);background:var(--surface);cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center;color:var(--red);}
+  .add-btn{display:inline-flex;align-items:center;gap:6px;padding:9px 18px;border:1.5px dashed var(--border);border-radius:var(--radius-sm);background:transparent;font-family:var(--font-sans);font-size:13px;color:var(--text-muted);cursor:pointer;transition:all .2s;margin-top:.5rem;}
+  .add-btn:hover{border-color:var(--teal);color:var(--teal);background:var(--teal-light);}
+
+  /* FILE UPLOAD */
+  .upload-zone{border:2px dashed var(--border);border-radius:var(--radius);padding:3rem 2rem;text-align:center;cursor:pointer;transition:all .25s;}
+  .upload-zone:hover,.upload-zone.dragging{border-color:var(--teal);background:var(--teal-light);}
+  .upload-icon{font-size:3rem;margin-bottom:1rem;}
+  .upload-text{font-size:.95rem;color:var(--text-muted);}
+  .upload-text strong{color:var(--teal-dark);}
+  .uploaded-files{margin-top:1rem;}
+  .file-chip{display:inline-flex;align-items:center;gap:6px;background:var(--teal-light);color:var(--teal-dark);padding:5px 12px;border-radius:20px;font-size:12px;margin:3px;font-weight:500;}
+
+  /* BUTTONS */
+  .btn{padding:12px 28px;border-radius:10px;font-family:var(--font-sans);font-size:14px;font-weight:500;cursor:pointer;transition:all .2s;border:none;}
+  .btn-primary{background:var(--red);color:#fff;box-shadow:0 4px 14px rgba(226,75,74,.3);}
+  .btn-primary:hover{background:var(--red-dark);transform:translateY(-1px);box-shadow:0 6px 18px rgba(226,75,74,.35);}
+  .btn-secondary{background:transparent;color:var(--text-muted);border:1px solid var(--border);}
+  .btn-secondary:hover{background:var(--gray-light);}
+  .btn-row{display:flex;justify-content:space-between;align-items:center;margin-top:2rem;}
+  .btn-skip{background:transparent;border:none;color:var(--text-hint);font-family:var(--font-sans);font-size:13px;cursor:pointer;text-decoration:underline;}
+
+  /* LOADING */
+  .loading-overlay{text-align:center;padding:4rem 2rem;}
+  .pulse-heart{font-size:4.5rem;animation:hb 1s ease-in-out infinite;}
+  @keyframes hb{0%,100%{transform:scale(1);}50%{transform:scale(1.25);}}
+  .loading-text{font-family:var(--font-serif);font-size:1.6rem;margin:1rem 0 .5rem;}
+  .loading-sub{color:var(--text-muted);font-size:.9rem;}
+  .loading-steps{display:flex;flex-direction:column;gap:8px;margin-top:2rem;max-width:340px;margin-left:auto;margin-right:auto;}
+  .loading-step{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--text-muted);}
+  .loading-step.done{color:var(--green-dark);}
+  .ld-dot{width:8px;height:8px;border-radius:50%;background:var(--border);flex-shrink:0;}
+  .loading-step.done .ld-dot{background:var(--green);}
+  .loading-step.active .ld-dot{background:var(--amber);animation:pulse .7s infinite alternate;}
+  @keyframes pulse{from{opacity:.4;}to{opacity:1;}}
+
+  /* RESULTS */
+  .risk-hero{text-align:center;padding:2.5rem;background:var(--surface);border-radius:var(--radius);border:1px solid var(--border);margin-bottom:1.5rem;box-shadow:var(--shadow);}
+  .risk-tag{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--text-muted);}
+  .risk-score{font-family:var(--font-serif);font-size:5.5rem;line-height:1;margin:.75rem 0;}
+  .risk-label{font-size:1.1rem;font-weight:600;padding:7px 22px;border-radius:22px;display:inline-block;}
+  .risk-LOW .risk-label{background:var(--green-light);color:var(--green-dark);}
+  .risk-MODERATE .risk-label{background:var(--amber-light);color:var(--amber-dark);}
+  .risk-HIGH .risk-label{background:var(--red-light);color:var(--red-dark);}
+  .risk-CRITICAL .risk-label,.risk-VERYHIGH .risk-label{background:var(--red-dark);color:#fff;}
+  .risk-LOW .risk-score{color:var(--green);}
+  .risk-MODERATE .risk-score{color:var(--amber);}
+  .risk-HIGH .risk-score,.risk-CRITICAL .risk-score,.risk-VERYHIGH .risk-score{color:var(--red);}
+
+  .factors-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin-bottom:1.5rem;}
+  .factor-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:1rem;box-shadow:var(--shadow);}
+  .factor-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin-bottom:4px;}
+  .factor-val{font-size:1.15rem;font-weight:600;}
+  .factor-bar{height:4px;border-radius:2px;background:var(--gray-light);margin-top:8px;overflow:hidden;}
+  .factor-fill{height:100%;border-radius:2px;transition:width 1.2s ease;}
+
+  .rec-card{border-left:3px solid var(--teal);padding:1rem 1rem 1rem 1.25rem;background:var(--surface);border-radius:0 var(--radius-sm) var(--radius-sm) 0;margin-bottom:.75rem;box-shadow:var(--shadow);}
+  .rec-card.urgent{border-left-color:var(--red);}
+  .rec-card.warning{border-left-color:var(--amber);}
+  .rec-title{font-weight:600;font-size:14px;margin-bottom:4px;}
+  .rec-text{font-size:13px;color:var(--text-muted);line-height:1.5;}
+
+  .chart-box{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;margin-bottom:1.25rem;box-shadow:var(--shadow);}
+  .chart-title{font-size:.82rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:1rem;}
+
+  .disclaimer{background:var(--red-light);border:1px solid rgba(226,75,74,.3);border-radius:var(--radius-sm);padding:1rem;margin-top:1.5rem;font-size:13px;color:var(--red-dark);}
+
+  /* CHATBOT */
+  .chat-fab{position:fixed;bottom:2rem;right:2rem;width:58px;height:58px;background:var(--red);border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 24px rgba(226,75,74,.45);z-index:1000;transition:all .25s;font-size:1.5rem;}
+  .chat-fab:hover{transform:scale(1.1);}
+  .chat-panel{position:fixed;bottom:5.5rem;right:2rem;width:370px;max-height:540px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 20px 60px rgba(0,0,0,.15);z-index:999;display:none;flex-direction:column;overflow:hidden;}
+  .chat-panel.open{display:flex;animation:slideUp .3s ease;}
+  @keyframes slideUp{from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);}}
+  .chat-header{background:linear-gradient(135deg,var(--red-dark),var(--red));color:#fff;padding:1rem 1.25rem;display:flex;align-items:center;gap:10px;}
+  .chat-avatar{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center;font-size:18px;}
+  .chat-header-name{font-weight:600;font-size:14px;}
+  .chat-header-status{font-size:11px;opacity:.8;}
+  .chat-close{background:none;border:none;color:#fff;cursor:pointer;font-size:18px;margin-left:auto;}
+  .chat-messages{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.75rem;}
+  .msg{max-width:84%;}
+  .msg.bot{align-self:flex-start;}
+  .msg.user{align-self:flex-end;}
+  .msg-bubble{padding:10px 14px;border-radius:16px;font-size:13px;line-height:1.5;}
+  .msg.bot .msg-bubble{background:var(--gray-light);color:var(--text);border-radius:4px 16px 16px 16px;}
+  .msg.user .msg-bubble{background:var(--red);color:#fff;border-radius:16px 16px 4px 16px;}
+  .msg-time{font-size:10px;color:var(--text-hint);margin-top:3px;padding:0 4px;}
+  .msg.user .msg-time{text-align:right;}
+  .typing{display:flex;gap:4px;padding:10px 14px;background:var(--gray-light);border-radius:4px 16px 16px 16px;width:fit-content;}
+  .typing span{width:6px;height:6px;background:var(--text-muted);border-radius:50%;animation:bounce 1.2s infinite;}
+  .typing span:nth-child(2){animation-delay:.2s;}
+  .typing span:nth-child(3){animation-delay:.4s;}
+  @keyframes bounce{0%,60%,100%{transform:translateY(0);}30%{transform:translateY(-6px);}}
+  .chat-input-row{display:flex;gap:8px;padding:1rem;border-top:1px solid var(--border);}
+  .chat-input{flex:1;border:1px solid var(--border);border-radius:22px;padding:9px 16px;font-family:var(--font-sans);font-size:13px;outline:none;transition:border-color .2s;}
+  .chat-input:focus{border-color:var(--red);}
+  .chat-send{background:var(--red);color:#fff;border:none;border-radius:50%;width:36px;height:36px;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .2s;}
+  .chat-send:hover{background:var(--red-dark);}
+  .quick-replies{display:flex;flex-wrap:wrap;gap:6px;padding:0 1rem .75rem;}
+  .qr-btn{padding:5px 12px;border:1px solid var(--border);border-radius:14px;font-size:12px;cursor:pointer;background:var(--surface);color:var(--text-muted);font-family:var(--font-sans);transition:all .2s;}
+  .qr-btn:hover{border-color:var(--red);color:var(--red);background:var(--red-light);}
+
+  .badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:500;}
+  .badge-red{background:var(--red-light);color:var(--red-dark);}
+  .badge-green{background:var(--green-light);color:var(--green-dark);}
+  .badge-amber{background:var(--amber-light);color:var(--amber-dark);}
+  .badge-teal{background:var(--teal-light);color:var(--teal-dark);}
+
+  @media(max-width:620px){
+    main{padding:1rem;}
+    .chat-panel{width:calc(100vw - 2rem);right:1rem;}
+    .factors-grid{grid-template-columns:1fr 1fr;}
+    .step-label{display:none;}
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="nav">
+  <div class="nav-logo"><span class="heart-icon">♥</span> CardioSense</div>
+  <div class="nav-right">
+    <div class="nav-badge">AI · Not a medical substitute</div>
+  </div>
+</nav>
+<div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+
+<!-- STEP INDICATORS -->
+<div class="step-wrap">
+  <div class="steps" id="stepIndicators"></div>
+</div>
+
+<main>
+<!-- ═══════════════════════════════════════════════════ PAGE 1: PERSONAL -->
+<div class="page active" id="page1">
+  <p class="page-title">Personal Profile</p>
+  <p class="page-subtitle">Let's start with your basic info to personalise your heart risk assessment</p>
+
+  <div class="card">
+    <div class="card-title">Identity</div>
+    <div class="form-grid">
+      <div class="form-group"><label>Full Name</label><input type="text" id="name" placeholder="Your name"></div>
+      <div class="form-group"><label>Age *</label><input type="number" id="age" placeholder="e.g. 42" min="10" max="110"></div>
+      <div class="form-group"><label>Gender *</label>
+        <select id="gender"><option value="">Select</option><option value="1">Male</option><option value="0">Female</option><option value="0">Other</option></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Body Metrics</div>
+    <div class="form-group" style="margin-bottom:1rem">
+      <label>Height — <span id="heightVal">170</span> cm</label>
+      <div class="range-row"><input type="range" id="height" min="100" max="220" value="170" oninput="document.getElementById('heightVal').textContent=this.value;updateBMI()"><span class="range-val" id="heightDisp">170 cm</span></div>
+    </div>
+    <div class="form-group" style="margin-bottom:1rem">
+      <label>Weight — <span id="weightVal">70</span> kg</label>
+      <div class="range-row"><input type="range" id="weight" min="30" max="200" value="70" oninput="document.getElementById('weightVal').textContent=this.value;updateBMI()"><span class="range-val" id="weightDisp">70 kg</span></div>
+    </div>
+    <div class="bmi-box">
+      <div class="bmi-stat"><label>BMI</label><span id="bmiVal">24.2</span></div>
+      <div class="bmi-stat"><label>Category</label><span id="bmiCat">Normal</span></div>
+      <div class="bmi-stat"><label>Ideal Range</label><span style="font-size:1rem;color:var(--text-muted)">18.5 – 24.9</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Lifestyle Overview</div>
+    <div class="form-grid">
+      <div class="form-group"><label>Activity Level *</label>
+        <select id="activity">
+          <option value="">Select</option>
+          <option value="0">Sedentary (desk job, no exercise)</option>
+          <option value="1">Lightly active (1-2x/week)</option>
+          <option value="2">Moderately active (3-4x/week)</option>
+          <option value="3">Very active (5+ days/week)</option>
+          <option value="4">Athlete</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Smoking *</label>
+        <select id="smoking">
+          <option value="">Select</option>
+          <option value="0">Never smoked</option>
+          <option value="1">Ex-smoker</option>
+          <option value="2">Occasional smoker</option>
+          <option value="3">Regular smoker</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Alcohol Consumption *</label>
+        <select id="alcohol">
+          <option value="">Select</option>
+          <option value="0">None</option>
+          <option value="1">Occasional</option>
+          <option value="2">Moderate (1-2 drinks/day)</option>
+          <option value="3">Heavy (3+ drinks/day)</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Sleep (hours/night) *</label>
+        <select id="sleep">
+          <option value="">Select</option>
+          <option value="0">Less than 5 hours</option>
+          <option value="1">5–6 hours</option>
+          <option value="2">7–8 hours (ideal)</option>
+          <option value="3">More than 9 hours</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-top:1rem">
+      <label style="font-size:12.5px;font-weight:500;color:var(--text-muted);display:block;margin-bottom:6px">Stress Level — <span id="stressValLbl">5</span>/10</label>
+      <div class="range-row"><input type="range" id="stress" min="1" max="10" value="5" oninput="document.getElementById('stressValLbl').textContent=this.value"></div>
+    </div>
+  </div>
+
+  <div class="btn-row"><div></div><button class="btn btn-primary" onclick="goTo(2)">Continue →</button></div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ PAGE 2: DIET & SYMPTOMS -->
+<div class="page" id="page2">
+  <p class="page-title">Diet, Nutrition & Symptoms</p>
+  <p class="page-subtitle">What you eat and any symptoms you notice</p>
+
+  <div class="card">
+    <div class="card-title">Diet & Food Habits</div>
+    <div class="form-group" style="margin-bottom:1rem">
+      <label>Describe your typical daily diet</label>
+      <textarea id="dietDesc" placeholder="e.g. Rice and dal for lunch, roti with sabzi for dinner, chai in the morning..."></textarea>
+    </div>
+    <div class="form-group" style="margin-bottom:1rem">
+      <label>Diet Type</label>
+      <div class="toggle-group" id="dietType">
+        <button class="toggle-btn" onclick="toggleSelect(this,'dietType')">Vegetarian</button>
+        <button class="toggle-btn" onclick="toggleSelect(this,'dietType')">Non-Vegetarian</button>
+        <button class="toggle-btn" onclick="toggleSelect(this,'dietType')">Vegan</button>
+        <button class="toggle-btn" onclick="toggleSelect(this,'dietType')">Mixed</button>
+        <button class="toggle-btn" onclick="toggleSelect(this,'dietType')">Keto/Low-carb</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Meals per day</label>
+      <select id="meals"><option value="">Select</option><option>1–2 meals</option><option>3 meals</option><option>4–5 meals</option><option>Irregular</option></select>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Specific Foods</div>
+    <p style="font-size:12px;color:var(--text-muted);margin-bottom:8px">⚠️ High-risk foods (select if consumed frequently)</p>
+    <div class="toggle-group" id="highRiskFoods" style="margin-bottom:1rem">
+      <button class="toggle-btn" onclick="toggleMulti(this)">Fried food</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Red meat</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Processed food</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">High sugar</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Salt-heavy meals</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Fast food daily</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Butter/ghee excess</button>
+    </div>
+    <p style="font-size:12px;color:var(--green-dark);margin-bottom:8px">✅ Heart-healthy foods (select if consumed regularly)</p>
+    <div class="toggle-group" id="healthyFoods">
+      <button class="toggle-btn" onclick="toggleMulti(this)">Fruits daily</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Vegetables</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Whole grains</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Fish/Omega-3</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Nuts/seeds</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Green tea</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Current Symptoms</div>
+    <p style="font-size:13px;color:var(--text-muted);margin-bottom:1rem">Tap any symptoms you currently experience</p>
+    <div class="sym-grid">
+      <div class="sym-card" id="sym_chest" onclick="toggleSym(this,'sym_chest')"><div class="sym-icon">💢</div><div class="sym-label">Chest Pain</div></div>
+      <div class="sym-card" id="sym_breath" onclick="toggleSym(this,'sym_breath')"><div class="sym-icon">😮‍💨</div><div class="sym-label">Shortness of Breath</div></div>
+      <div class="sym-card" id="sym_dizzy" onclick="toggleSym(this,'sym_dizzy')"><div class="sym-icon">🌀</div><div class="sym-label">Dizziness</div></div>
+      <div class="sym-card" id="sym_fatigue" onclick="toggleSym(this,'sym_fatigue')"><div class="sym-icon">😴</div><div class="sym-label">Fatigue</div></div>
+      <div class="sym-card" id="sym_sweat" onclick="toggleSym(this,'sym_sweat')"><div class="sym-icon">💧</div><div class="sym-label">Sweating</div></div>
+      <div class="sym-card" id="sym_nausea" onclick="toggleSym(this,'sym_nausea')"><div class="sym-icon">🤢</div><div class="sym-label">Nausea</div></div>
+      <div class="sym-card" id="sym_palpitations" onclick="toggleSym(this,'sym_palpitations')"><div class="sym-icon">💓</div><div class="sym-label">Palpitations</div></div>
+      <div class="sym-card" id="sym_swelling" onclick="toggleSym(this,'sym_swelling')"><div class="sym-icon">🦵</div><div class="sym-label">Leg Swelling</div></div>
+    </div>
+    <div class="form-group" style="margin-top:1rem">
+      <label>Diagnosed with anxiety or depression?</label>
+      <div class="toggle-group">
+        <button class="toggle-btn yes" id="anxYes" onclick="toggleYN('anx','Yes')">Yes</button>
+        <button class="toggle-btn no" id="anxNo" onclick="toggleYN('anx','No')">No</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="goTo(1)">← Back</button>
+    <button class="btn btn-primary" onclick="goTo(3)">Continue →</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ PAGE 3: MEDICAL HISTORY -->
+<div class="page" id="page3">
+  <p class="page-title">Medical History</p>
+  <p class="page-subtitle">Previous diagnoses, vital signs, and current medications</p>
+
+  <div class="card">
+    <div class="card-title">Previously Diagnosed With</div>
+    <div class="toggle-group" id="diagnoses">
+      <button class="toggle-btn" onclick="toggleMulti(this)">Hypertension</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Type 2 Diabetes</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">High Cholesterol</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Obesity</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Thyroid disorder</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Kidney disease</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Sleep apnea</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Atrial fibrillation</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Previous heart attack</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Stroke</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">PCOS</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">Anemia</button>
+      <button class="toggle-btn" onclick="toggleMulti(this)">None of the above</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Vital Signs (if you know them)</div>
+    <div class="form-grid">
+      <div class="form-group">
+        <label>Blood Pressure — Systolic (mmHg)</label>
+        <input type="number" id="systolic" placeholder="e.g. 120" min="70" max="250">
+        <span class="hint">Normal: below 120</span>
+      </div>
+      <div class="form-group">
+        <label>Blood Pressure — Diastolic (mmHg)</label>
+        <input type="number" id="diastolic" placeholder="e.g. 80" min="40" max="150">
+        <span class="hint">Normal: below 80</span>
+      </div>
+      <div class="form-group">
+        <label>Resting Heart Rate (bpm)</label>
+        <input type="number" id="heartRate" placeholder="e.g. 72" min="30" max="200">
+        <span class="hint">Normal: 60–100 bpm</span>
+      </div>
+      <div class="form-group">
+        <label>Max Heart Rate Achieved</label>
+        <input type="number" id="maxHR" placeholder="e.g. 150" min="60" max="220">
+        <span class="hint">During exercise (optional)</span>
+      </div>
+      <div class="form-group">
+        <label>Fasting Blood Sugar (mg/dL)</label>
+        <input type="number" id="bloodSugar" placeholder="e.g. 95" min="50" max="500">
+        <span class="hint">Normal: below 100</span>
+      </div>
+      <div class="form-group">
+        <label>Total Cholesterol (mg/dL)</label>
+        <input type="number" id="cholesterol" placeholder="e.g. 180" min="50" max="600">
+        <span class="hint">Desirable: below 200</span>
+      </div>
+      <div class="form-group">
+        <label>ST Depression (oldpeak)</label>
+        <input type="number" id="oldpeak" placeholder="e.g. 1.0" min="0" max="10" step="0.1">
+        <span class="hint">From ECG report if available</span>
+      </div>
+      <div class="form-group">
+        <label>Chest Pain Type</label>
+        <select id="cpType">
+          <option value="0">Typical Angina</option>
+          <option value="1">Atypical Angina</option>
+          <option value="2">Non-anginal Pain</option>
+          <option value="3">Asymptomatic</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Exercise & ECG</div>
+    <div class="form-grid">
+      <div class="form-group"><label>Exercise-induced angina?</label>
+        <div class="toggle-group">
+          <button class="toggle-btn yes" id="exangYes" onclick="toggleYN('exang','Yes')">Yes</button>
+          <button class="toggle-btn no" id="exangNo" onclick="toggleYN('exang','No')">No</button>
+        </div>
+      </div>
+      <div class="form-group"><label>Resting ECG Result</label>
+        <select id="restecg">
+          <option value="0">Normal</option>
+          <option value="1">ST-T Abnormality</option>
+          <option value="2">Left Ventricular Hypertrophy</option>
+        </select>
+      </div>
+      <div class="form-group"><label>ST Slope</label>
+        <select id="slope">
+          <option value="0">Upsloping</option>
+          <option value="1">Flat</option>
+          <option value="2">Downsloping</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Major Vessels (fluoroscopy)</label>
+        <select id="ca">
+          <option value="0">0</option><option value="1">1</option>
+          <option value="2">2</option><option value="3">3</option><option value="4">4</option>
+        </select>
+      </div>
+      <div class="form-group"><label>Thalassemia Type</label>
+        <select id="thal">
+          <option value="1">Normal</option>
+          <option value="2">Fixed Defect</option>
+          <option value="3">Reversible Defect</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Current Medications</div>
+    <div class="form-group">
+      <textarea id="medications" placeholder="List any medications you currently take, e.g. Metformin 500mg, Amlodipine 5mg, Aspirin 75mg..."></textarea>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="goTo(2)">← Back</button>
+    <button class="btn btn-primary" onclick="goTo(4)">Continue →</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ PAGE 4: FAMILY HISTORY -->
+<div class="page" id="page4">
+  <p class="page-title">Family Health History</p>
+  <p class="page-subtitle">Genetics play a critical role in cardiovascular disease risk</p>
+
+  <div class="card">
+    <div class="card-title">Overall Family Health</div>
+    <div class="form-grid" style="margin-bottom:1rem">
+      <div class="form-group">
+        <label>Total immediate family members</label>
+        <input type="number" id="familyTotal" placeholder="e.g. 5" min="1">
+      </div>
+      <div class="form-group">
+        <label>Family history of heart disease?</label>
+        <div class="toggle-group">
+          <button class="toggle-btn yes" id="fhYes" onclick="toggleYN('fh','Yes')">Yes</button>
+          <button class="toggle-btn no" id="fhNo" onclick="toggleYN('fh','No')">No</button>
+          <button class="toggle-btn" id="fhUnknown" onclick="toggleYN('fh','Unknown')">Unknown</button>
+        </div>
+      </div>
+    </div>
+    <div class="form-group" style="margin-bottom:1rem">
+      <label>Hereditary conditions in family (select all that apply)</label>
+      <div class="toggle-group" id="hereditary">
+        <button class="toggle-btn" onclick="toggleMulti(this)">Heart attack</button>
+        <button class="toggle-btn" onclick="toggleMulti(this)">Stroke</button>
+        <button class="toggle-btn" onclick="toggleMulti(this)">Diabetes</button>
+        <button class="toggle-btn" onclick="toggleMulti(this)">High blood pressure</button>
+        <button class="toggle-btn" onclick="toggleMulti(this)">High cholesterol</button>
+        <button class="toggle-btn" onclick="toggleMulti(this)">Cancer</button>
+        <button class="toggle-btn" onclick="toggleMulti(this)">None</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Family Members — Add Details</div>
+    <div id="familyMembers"></div>
+    <button class="add-btn" onclick="addFamilyMember()">+ Add family member</button>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="goTo(3)">← Back</button>
+    <button class="btn btn-primary" onclick="goTo(5)">Continue →</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ PAGE 5: UPLOAD -->
+<div class="page" id="page5">
+  <p class="page-title">Medical Reports</p>
+  <p class="page-subtitle">Upload existing reports for better accuracy — completely optional</p>
+
+  <div class="card">
+    <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()"
+         ondragover="event.preventDefault();this.classList.add('dragging')"
+         ondragleave="this.classList.remove('dragging')"
+         ondrop="handleDrop(event)">
+      <div class="upload-icon">📋</div>
+      <p class="upload-text"><strong>Click to upload</strong> or drag & drop</p>
+      <p class="upload-text" style="margin-top:4px;font-size:13px">Blood reports, ECG, lab results — PDF, JPG, or PNG</p>
+    </div>
+    <input type="file" id="fileInput" multiple accept=".pdf,.jpg,.jpeg,.png" style="display:none" onchange="handleFiles(this.files)">
+    <div class="uploaded-files" id="uploadedFiles"></div>
+    <div id="extractedMsg" style="margin-top:.75rem;font-size:13px;color:var(--teal-dark);display:none"></div>
+  </div>
+
+  <div style="background:var(--teal-light);border-radius:var(--radius-sm);border:1px solid var(--teal);padding:1rem;margin-top:1rem;font-size:13px;color:var(--teal-dark)">
+    🔒 <strong>Privacy Note:</strong> Your data is processed locally. No information is stored permanently on any server.
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="goTo(4)">← Back</button>
+    <div style="display:flex;gap:1rem;align-items:center">
+      <button class="btn-skip" onclick="goTo(6);runPrediction()">Skip & Analyse →</button>
+      <button class="btn btn-primary" onclick="goTo(6);runPrediction()">Analyse My Heart Risk →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════ PAGE 6: RESULTS -->
+<div class="page" id="page6">
+  <!-- LOADING -->
+  <div id="loadingState" class="loading-overlay">
+    <div class="pulse-heart">❤️</div>
+    <div class="loading-text">Analysing your heart health...</div>
+    <div class="loading-sub">Reviewing 30+ risk factors across your profile</div>
+    <div class="loading-steps">
+      <div class="loading-step active" id="ls1"><div class="ld-dot"></div>Processing personal & biometric data</div>
+      <div class="loading-step" id="ls2"><div class="ld-dot"></div>Evaluating diet & lifestyle factors</div>
+      <div class="loading-step" id="ls3"><div class="ld-dot"></div>Analysing medical & family history</div>
+      <div class="loading-step" id="ls4"><div class="ld-dot"></div>Running cardiovascular risk model</div>
+      <div class="loading-step" id="ls5"><div class="ld-dot"></div>Generating personalised recommendations</div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="resultsState" style="display:none">
+    <p class="page-title">Your Heart Risk Report</p>
+    <p class="page-subtitle" id="resultSubtitle">Based on your complete profile analysis</p>
+
+    <div class="risk-hero" id="riskHero">
+      <div class="risk-tag">Overall Cardiovascular Risk Score</div>
+      <div class="risk-score" id="riskScore">--</div>
+      <div class="risk-label" id="riskLabel">Calculating...</div>
+      <div style="font-size:13px;color:var(--text-muted);margin-top:1rem" id="riskSummary"></div>
+      <div style="margin-top:.75rem" id="riskBadges"></div>
+    </div>
+
+    <div class="factors-grid" id="factorsGrid"></div>
+
+    <div class="chart-box">
+      <div class="chart-title">Risk Factor Breakdown (Radar)</div>
+      <canvas id="radarChart" height="280"></canvas>
+    </div>
+
+    <div class="chart-box">
+      <div class="chart-title">Your Vitals vs Healthy Targets</div>
+      <canvas id="barChart" height="200"></canvas>
+    </div>
+
+    <div class="chart-box">
+      <div class="chart-title">Top Risk Factors (SHAP Impact)</div>
+      <canvas id="shapChart" height="220"></canvas>
+    </div>
+
+    <div class="card" id="recsCard">
+      <div class="card-title">Personalised Recommendations</div>
+      <div id="recsList"></div>
+    </div>
+
+    <div class="disclaimer">
+      ⚕️ <strong>Medical Disclaimer:</strong> This analysis is for informational purposes only and does not constitute medical advice. Please consult a qualified cardiologist for a proper diagnosis.
+    </div>
+
+    <div style="display:flex;gap:1rem;margin-top:1.5rem;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="openChat()">💬 Ask AI Health Advisor</button>
+      <button class="btn btn-secondary" onclick="resetAll()">🔄 Start New Assessment</button>
+      <button class="btn btn-secondary" onclick="window.print()">🖨️ Print Report</button>
+    </div>
+  </div>
+</div>
+
+</main><!-- END MAIN -->
+    <div style="font-size:12px;color:var(--text-hint);margin-bottom:1rem">Get your key at <a href="https://console.anthropic.com" target="_blank" style="color:var(--teal)">console.anthropic.com</a></div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ CHATBOT -->
+<button class="chat-fab" id="chatFab" onclick="toggleChat()" style="display:none" title="Ask AI Advisor">💬</button>
+<div class="chat-panel" id="chatPanel">
+  <div class="chat-header">
+    <div class="chat-avatar">🤖</div>
+    <div class="chat-header-info">
+      <div class="chat-header-name">CardioBot</div>
+      <div class="chat-header-status">AI Health Advisor · online</div>
+    </div>
+    <button class="chat-close" onclick="toggleChat()">✕</button>
+  </div>
+  <div class="chat-messages" id="chatMessages"></div>
+  <div class="quick-replies" id="quickReplies">
+    <button class="qr-btn" onclick="sendQuick('Why is my risk score high?')">Why high risk?</button>
+    <button class="qr-btn" onclick="sendQuick('What lifestyle changes should I make?')">Lifestyle tips</button>
+    <button class="qr-btn" onclick="sendQuick('Should I see a doctor?')">See a doctor?</button>
+    <button class="qr-btn" onclick="sendQuick('Explain my top risk factors')">Top factors</button>
+  </div>
+  <div class="chat-input-row">
+    <input class="chat-input" id="chatInput" placeholder="Ask about your heart health..." onkeydown="if(event.key==='Enter')sendChat()">
+    <button class="chat-send" onclick="sendChat()">➤</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════
+const STEPS = ['Personal','Diet & Symptoms','Medical','Family','Reports','Results'];
+let currentPage = 1;
+let memberCount = 0;
+let chatHistory = [];
+let chatOpen = false;
+let predictionResult = null;
+
+// ── STEP INDICATORS ──────────────────────────────────────────────
+function buildSteps() {
+  const el = document.getElementById('stepIndicators');
+  el.innerHTML = STEPS.map((label, i) =>
+    `<div class="step-item" id="si${i+1}">
+      <div class="step-dot">${i+1}</div>
+      <div class="step-label">${label}</div>
+    </div>`
+  ).join('');
+}
+
+function updateSteps(p) {
+  for (let i = 1; i <= STEPS.length; i++) {
+    const el = document.getElementById('si'+i);
+    if (!el) continue;
+    el.className = 'step-item' + (i < p ? ' done' : i === p ? ' active' : '');
+  }
+  const pct = ((p-1)/(STEPS.length-1)*100).toFixed(1);
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function goTo(n) {
+  console.log('goTo called with', n);
+  document.getElementById('page'+currentPage).classList.remove('active');
+  currentPage = n;
+  document.getElementById('page'+currentPage).classList.add('active');
+  updateSteps(n);
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+// ── BMI ──────────────────────────────────────────────────────────
+function updateBMI() {
+  const h = parseFloat(document.getElementById('height').value) / 100;
+  const w = parseFloat(document.getElementById('weight').value);
+  if (!h || !w) return;
+  const bmi = (w / (h * h)).toFixed(1);
+  document.getElementById('bmiVal').textContent = bmi;
+  const cats = [[18.5,'Underweight'],[25,'Normal'],[30,'Overweight'],[999,'Obese']];
+  const cat = cats.find(c => bmi < c[0]);
+  const catEl = document.getElementById('bmiCat');
+  catEl.textContent = cat ? cat[1] : 'Obese';
+  catEl.style.color = bmi < 18.5 ? 'var(--amber-dark)' : bmi < 25 ? 'var(--green-dark)' : bmi < 30 ? 'var(--amber-dark)' : 'var(--red-dark)';
+}
+
+// ── TOGGLE HELPERS ───────────────────────────────────────────────
+const ynState = {};
+function toggleYN(key, val) {
+  ynState[key] = val;
+  const ids = {fh:['fhYes','fhNo','fhUnknown'], anx:['anxYes','anxNo'], exang:['exangYes','exangNo']};
+  (ids[key]||[]).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('selected');
+  });
+  const yesId = key + (val==='Yes' ? 'Yes' : val==='No' ? 'No' : 'Unknown');
+  const el = document.getElementById(yesId);
+  if (el) el.classList.add('selected');
+}
+
+function toggleSelect(btn, groupId) {
+  document.getElementById(groupId).querySelectorAll('.toggle-btn').forEach(b => b.classList.remove('selected'));
+  btn.classList.add('selected');
+}
+
+function toggleMulti(btn) {
+  btn.classList.toggle('selected');
+}
+
+function toggleSym(el, id) {
+  el.classList.toggle('selected');
+}
+
+// ── FAMILY MEMBERS ───────────────────────────────────────────────
+function addFamilyMember() {
+  memberCount++;
+  const div = document.createElement('div');
+  div.className = 'family-member';
+  div.id = 'fm' + memberCount;
+  div.innerHTML = `
+    <div class="member-header">
+      <span class="member-name">Member #${memberCount}</span>
+      <button class="remove-btn" onclick="document.getElementById('fm${memberCount}').remove()">✕</button>
+    </div>
+    <div class="form-grid">
+      <div class="form-group"><label>Relation</label>
+        <select><option>Parent</option><option>Sibling</option><option>Grandparent</option><option>Aunt/Uncle</option><option>Other</option></select>
+      </div>
+      <div class="form-group"><label>Age / Age at death</label><input type="number" placeholder="e.g. 65"></div>
+      <div class="form-group"><label>Status</label>
+        <select><option>Alive & healthy</option><option>Alive with conditions</option><option>Deceased — heart attack</option><option>Deceased — stroke</option><option>Deceased — cancer</option><option>Deceased — other</option></select>
+      </div>
+      <div class="form-group"><label>Health Conditions</label>
+        <input type="text" placeholder="e.g. Hypertension, Diabetes">
+      </div>
+    </div>`;
+  document.getElementById('familyMembers').appendChild(div);
+}
+
+// ── FILE UPLOAD ──────────────────────────────────────────────────
+const uploadedFiles = [];
+function handleFiles(files) {
+  Array.from(files).forEach(f => {
+    uploadedFiles.push(f);
+    const chip = `<span class="file-chip">📄 ${f.name} <span style="opacity:.6">${(f.size/1024).toFixed(0)}KB</span></span>`;
+    document.getElementById('uploadedFiles').insertAdjacentHTML('beforeend', chip);
+  });
+  if (uploadedFiles.length > 0) tryExtractFromPDF(uploadedFiles[0]);
+}
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('uploadZone').classList.remove('dragging');
+  handleFiles(e.dataTransfer.files);
+}
+function tryExtractFromPDF(file) {
+  // Visual feedback — actual extraction happens server-side
+  document.getElementById('extractedMsg').style.display = 'block';
+  document.getElementById('extractedMsg').textContent = `📋 "${file.name}" uploaded. Fields will be extracted when API is connected.`;
+}
+
+// ── DATA COLLECTION ──────────────────────────────────────────────
+function getSelected(groupId) {
+  return Array.from(document.querySelectorAll(`#${groupId} .toggle-btn.selected`)).map(b => b.textContent.trim());
+}
+
+function countHighRisk() {
+  return document.querySelectorAll('#highRiskFoods .toggle-btn.selected').length;
+}
+function countHealthy() {
+  return document.querySelectorAll('#healthyFoods .toggle-btn.selected').length;
+}
+
+function collectData() {
+  const bmi = parseFloat(document.getElementById('bmiVal').textContent) || 25;
+  const highRisk = countHighRisk();
+  const healthy = countHealthy();
+  const dietScore = Math.min(7, Math.max(0, highRisk * 1.5 - healthy * 0.5));
+
+  const diagnoses = getSelected('diagnoses');
+  
+  return {
+    // Core
+    age: parseFloat(document.getElementById('age').value) || 45,
+    sex: parseInt(document.getElementById('gender').value) || 0,
+    cp: parseInt(document.getElementById('cpType').value) || 0,
+    trestbps: parseFloat(document.getElementById('systolic').value) || 120,
+    chol: parseFloat(document.getElementById('cholesterol').value) || 200,
+    fbs: parseFloat(document.getElementById('bloodSugar').value) > 120 ? 1 : 0,
+    restecg: parseInt(document.getElementById('restecg').value) || 0,
+    thalach: parseFloat(document.getElementById('maxHR').value) || 150,
+    exang: ynState['exang'] === 'Yes' ? 1 : 0,
+    oldpeak: parseFloat(document.getElementById('oldpeak').value) || 0,
+    slope: parseInt(document.getElementById('slope').value) || 1,
+    ca: parseInt(document.getElementById('ca').value) || 0,
+    thal: parseInt(document.getElementById('thal').value) || 2,
+    // Extended
+    bmi: bmi,
+    smoking_score: parseInt(document.getElementById('smoking').value) || 0,
+    alcohol_score: parseInt(document.getElementById('alcohol').value) || 0,
+    activity_score: parseInt(document.getElementById('activity').value) || 1,
+    sleep_score: parseInt(document.getElementById('sleep').value) || 2,
+    stress_level: parseInt(document.getElementById('stress').value) || 5,
+    diet_score: Math.round(dietScore),
+    family_hx: ynState['fh'] === 'Yes' ? 1 : 0,
+    hypertension: diagnoses.includes('Hypertension') ? 1 : 0,
+    diabetes: diagnoses.includes('Type 2 Diabetes') ? 1 : 0,
+    prev_heart_disease: diagnoses.includes('Previous heart attack') ? 1 : 0,
+    high_cholesterol: diagnoses.includes('High Cholesterol') ? 1 : 0,
+    anxiety_depression: ynState['anx'] === 'Yes' ? 1 : 0,
+    symptom_chest_pain: document.getElementById('sym_chest').classList.contains('selected') ? 1 : 0,
+    symptom_shortness_breath: document.getElementById('sym_breath').classList.contains('selected') ? 1 : 0,
+    symptom_dizziness: document.getElementById('sym_dizzy').classList.contains('selected') ? 1 : 0,
+    symptom_fatigue: document.getElementById('sym_fatigue').classList.contains('selected') ? 1 : 0,
+  };
+}
+
+// ── PREDICTION ───────────────────────────────────────────────────
+const API_BASE = 'http://localhost:8000';
+
+async function runPrediction() {
+  // Show loading
+  document.getElementById('loadingState').style.display = 'block';
+  document.getElementById('resultsState').style.display = 'none';
+
+  const steps = ['ls1','ls2','ls3','ls4','ls5'];
+  let si = 0;
+  const stepTimer = setInterval(() => {
+    if (si > 0) document.getElementById(steps[si-1]).className = 'loading-step done';
+    if (si < steps.length) { document.getElementById(steps[si]).className = 'loading-step active'; si++; }
+    else clearInterval(stepTimer);
+  }, 600);
+
+  const data = collectData();
+
+  try {
+    const resp = await fetch(`${API_BASE}/predict`, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(data)
+    });
+
+    if (!resp.ok) throw new Error(`API error: ${resp.status}`);
+    predictionResult = await resp.json();
+
+    // Wait for steps animation
+    await new Promise(r => setTimeout(r, 3200));
+    clearInterval(stepTimer);
+    steps.forEach(s => document.getElementById(s).className = 'loading-step done');
+
+    await new Promise(r => setTimeout(r, 400));
+    renderResults(predictionResult, data);
+
+  } catch(err) {
+    clearInterval(stepTimer);
+    // Fallback: local calculation if API not running
+    await new Promise(r => setTimeout(r, 3000));
+    predictionResult = localFallbackPredict(data);
+    renderResults(predictionResult, data);
+    console.warn('API not available, using local fallback:', err.message);
+  }
+}
+
+// Local fallback prediction when API not running
+function localFallbackPredict(data) {
+  let score = 0;
+  // Risk factors scoring
+  if (data.age > 55) score += 15;
+  else if (data.age > 45) score += 8;
+  if (data.sex === 1) score += 5;
+  if (data.bmi >= 30) score += 10;
+  else if (data.bmi >= 25) score += 5;
+  if (data.smoking_score === 3) score += 15;
+  else if (data.smoking_score === 2) score += 8;
+  if (data.trestbps >= 140) score += 12;
+  else if (data.trestbps >= 130) score += 6;
+  if (data.chol >= 240) score += 10;
+  else if (data.chol >= 200) score += 4;
+  if (data.hypertension) score += 8;
+  if (data.diabetes) score += 10;
+  if (data.family_hx) score += 10;
+  if (data.stress_level >= 8) score += 8;
+  if (data.activity_score === 0) score += 8;
+  if (data.alcohol_score === 3) score += 7;
+  if (data.symptom_chest_pain) score += 12;
+  if (data.symptom_shortness_breath) score += 8;
+  if (data.prev_heart_disease) score += 20;
+  if (data.diet_score >= 5) score += 6;
+  if (data.sleep_score === 0) score += 5;
+
+  score = Math.min(95, Math.max(5, score));
+
+  const probability = score / 100;
+  const risk_level = score < 25 ? 'Low' : score < 55 ? 'Moderate' : score < 75 ? 'High' : 'Very High';
+
+  const recs = [];
+  if (data.smoking_score >= 2) recs.push({title:'Quit Smoking',text:'Smoking is the most modifiable heart risk factor. Seek cessation support from your doctor.',urgency:'urgent'});
+  if (data.bmi >= 30) recs.push({title:'Manage Weight',text:`Your BMI of ${data.bmi.toFixed(1)} indicates obesity. Even 5-10% weight reduction significantly cuts heart risk.`,urgency:'warning'});
+  if (data.trestbps >= 140) recs.push({title:'Control Blood Pressure',text:`Systolic BP of ${data.trestbps} mmHg is high. Reduce salt, exercise, and consult your doctor.`,urgency:'urgent'});
+  if (data.chol >= 240) recs.push({title:'Lower Cholesterol',text:`Cholesterol at ${data.chol} mg/dL is high. Cut saturated fats and ask about medication.`,urgency:'warning'});
+  if (data.stress_level >= 7) recs.push({title:'Manage Stress',text:'Chronic stress elevates cortisol which harms the heart. Consider yoga, meditation, or therapy.',urgency:'warning'});
+  if (data.activity_score <= 1) recs.push({title:'Exercise More',text:'Aim for 150 min/week of moderate activity. Even 30-min daily walks reduce heart risk by 35%.',urgency:'ok'});
+  if (data.symptom_chest_pain) recs.push({title:'Chest Pain — See a Doctor',text:'Chest pain can indicate serious cardiac conditions. Please get evaluated by a cardiologist soon.',urgency:'urgent'});
+  if (!recs.length) recs.push({title:'Maintain Healthy Habits',text:'Your risk is currently manageable. Keep exercising, eating well, and getting regular checkups.',urgency:'ok'});
+  if (risk_level === 'High' || risk_level === 'Very High') recs.push({title:'Consult a Cardiologist',text:'Given your risk level, please schedule a cardiology appointment for ECG and further evaluation.',urgency:'urgent'});
+
+  return {
+    prediction: probability > 0.5 ? 1 : 0,
+    probability: probability,
+    risk_level: risk_level,
+    risk_score: score,
+    model_name: 'Local Heuristic (API offline)',
+    message: risk_level === 'Low' ? 'Low risk detected. Maintain healthy habits.' :
+            risk_level === 'Moderate' ? 'Moderate risk. Consider lifestyle improvements.' :
+            'Elevated risk detected. Please consult a cardiologist.',
+    recommendations: recs,
+    top_factors: [],
+    _isLocal: true
+  };
+}
+
+// ── RENDER RESULTS ───────────────────────────────────────────────
+function renderResults(res, inputData) {
+  document.getElementById('loadingState').style.display = 'none';
+  document.getElementById('resultsState').style.display = 'block';
+  window.scrollTo({top:0, behavior:'smooth'});
+  document.getElementById('chatFab').style.display = 'flex';
+
+  const rlKey = (res.risk_level||'').replace(' ','').toUpperCase();
+  const hero = document.getElementById('riskHero');
+  hero.className = `risk-hero risk-${rlKey}`;
+  document.getElementById('riskScore').textContent = res.risk_score + '%';
+  document.getElementById('riskLabel').textContent = (res.risk_level||'Unknown') + ' Risk';
+  document.getElementById('riskSummary').textContent = res.message || '';
+
+  const emoji = {Low:'✅',Moderate:'⚠️',High:'🔶','Very High':'🚨'}[res.risk_level] || '❓';
+  document.getElementById('resultSubtitle').textContent = `${emoji} ${res.risk_level} Risk · Model: ${res.model_name}${res._isLocal ? ' (connect API for ML model)' : ''}`;
+
+  if (res._isLocal) {
+    document.getElementById('riskBadges').innerHTML = '<span class="badge badge-amber">⚠️ API offline — using local estimate</span>';
+  }
+
+  // Factor cards
+  const factorDefs = [
+    {key:'bmi', label:'BMI', val:inputData.bmi.toFixed(1), max:40, danger: v=>v>=30},
+    {key:'trestbps', label:'Blood Pressure', val:inputData.trestbps, max:200, danger: v=>v>=140},
+    {key:'chol', label:'Cholesterol', val:inputData.chol, max:400, danger: v=>v>=240},
+    {key:'stress_level', label:'Stress Level', val:inputData.stress_level+'/10', max:10, danger: v=>v>=7},
+    {key:'age', label:'Age', val:inputData.age, max:90, danger: v=>v>=55},
+    {key:'smoking_score', label:'Smoking Risk', val:['None','Ex-smoker','Occ.','Regular'][inputData.smoking_score], max:3, danger: v=>v>=2},
+  ];
+  document.getElementById('factorsGrid').innerHTML = factorDefs.map(f => {
+    const numVal = parseFloat(f.val)||0;
+    const pct = Math.min(100, Math.round(numVal/f.max*100));
+    const color = f.danger(numVal) ? 'var(--red)' : 'var(--green)';
+    return `<div class="factor-card">
+      <div class="factor-lbl">${f.label}</div>
+      <div class="factor-val" style="color:${f.danger(numVal)?'var(--red-dark)':'var(--text)'}">${f.val}</div>
+      <div class="factor-bar"><div class="factor-fill" style="width:${pct}%;background:${color}"></div></div>
+    </div>`;
+  }).join('');
+
+  // Recommendations
+  const recs = res.recommendations || [];
+  document.getElementById('recsList').innerHTML = recs.map(r =>
+    `<div class="rec-card ${r.urgency||'ok'}">
+      <div class="rec-title">${r.urgency==='urgent'?'🔴':r.urgency==='warning'?'🟡':'🟢'} ${r.title}</div>
+      <div class="rec-text">${r.text}</div>
+    </div>`
+  ).join('');
+
+  // Charts
+  renderCharts(res, inputData);
+
+  // Setup chatbot context
+  const summary = `Risk: ${res.risk_score}% (${res.risk_level}). Key factors: BMI ${inputData.bmi.toFixed(1)}, BP ${inputData.trestbps}, Chol ${inputData.chol}, Stress ${inputData.stress_level}/10.`;
+  chatHistory = [
+    {role:'user', content:`My heart risk analysis: Risk Score ${res.risk_score}% (${res.risk_level} RISK). Data: ${JSON.stringify(inputData)}. Model: ${res.model_name}.`},
+    {role:'assistant', content:`I've reviewed your cardiovascular risk profile. Your risk score is ${res.risk_score}% (${res.risk_level} risk). I'm here to help you understand your results and what steps you can take. What would you like to know?`}
+  ];
+}
+
+function renderCharts(res, data) {
+  setTimeout(() => {
+    // Radar chart
+    const rctx = document.getElementById('radarChart').getContext('2d');
+    if (window._radarChart) window._radarChart.destroy();
+    window._radarChart = new Chart(rctx, {
+      type:'radar',
+      data:{
+        labels:['Age Risk','BMI','Smoking','Blood Pressure','Cholesterol','Stress','Activity','Family Hx'],
+        datasets:[{
+          label:'Your Risk Profile',
+          data:[
+            Math.min(100, data.age > 55 ? 80 : data.age > 45 ? 55 : 25),
+            Math.min(100, data.bmi > 35 ? 90 : data.bmi > 30 ? 70 : data.bmi > 25 ? 40 : 15),
+            data.smoking_score * 33,
+            Math.min(100, data.trestbps > 160 ? 90 : data.trestbps > 140 ? 70 : data.trestbps > 130 ? 45 : 20),
+            Math.min(100, data.chol > 280 ? 90 : data.chol > 240 ? 70 : data.chol > 200 ? 40 : 15),
+            data.stress_level * 10,
+            Math.max(0, 100 - data.activity_score * 25),
+            data.family_hx * 70
+          ],
+          backgroundColor:'rgba(226,75,74,.15)',
+          borderColor:'#E24B4A',
+          pointBackgroundColor:'#E24B4A',
+          borderWidth:2
+        }]
+      },
+      options:{responsive:true,scales:{r:{beginAtZero:true,max:100,ticks:{stepSize:20,font:{size:10}}}},plugins:{legend:{display:false}}}
+    });
+
+    // Bar chart — vitals comparison
+    const bctx = document.getElementById('barChart').getContext('2d');
+    if (window._barChart) window._barChart.destroy();
+    window._barChart = new Chart(bctx, {
+      type:'bar',
+      data:{
+        labels:['Blood Pressure','Cholesterol','BMI','Stress','Max HR'],
+        datasets:[
+          {label:'Your Value',data:[data.trestbps, data.chol/3, data.bmi, data.stress_level*12, data.thalach/2],backgroundColor:'#E24B4A',borderRadius:5},
+          {label:'Healthy Target',data:[120, 200/3, 22, 36, 170/2],backgroundColor:'#1D9E75',borderRadius:5}
+        ]
+      },
+      options:{responsive:true,plugins:{legend:{position:'top'}},scales:{y:{beginAtZero:true}}}
+    });
+
+    // SHAP bar chart
+    const shapData = res.top_factors && res.top_factors.length > 0 ? res.top_factors :
+      [{label:'Blood Pressure',shap_value:0.18},{label:'Age',shap_value:0.15},{label:'Cholesterol',shap_value:0.12},
+       {label:'BMI',shap_value:0.10},{label:'Smoking',shap_value:0.09},{label:'Family Hx',shap_value:0.08}];
+
+    const sctx = document.getElementById('shapChart').getContext('2d');
+    if (window._shapChart) window._shapChart.destroy();
+    window._shapChart = new Chart(sctx, {
+      type:'bar',
+      data:{
+        labels: shapData.map(f => f.label),
+        datasets:[{
+          label:'Risk Impact (SHAP)',
+          data: shapData.map(f => Math.abs(f.shap_value)),
+          backgroundColor: shapData.map(f => f.shap_value >= 0 ? '#E24B4A' : '#1D9E75'),
+          borderRadius:5
+        }]
+      },
+      options:{
+        indexAxis:'y',responsive:true,
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:(c)=>`Impact: ${c.raw.toFixed(3)}`}}},
+        scales:{x:{beginAtZero:true,title:{display:true,text:'SHAP Value (risk impact)'}}}
+      }
+    });
+  }, 100);
+}
+
+// ── CHATBOT: see cardiobot.js ─────────────────────────────────────
+
+
+// ── API KEY MODAL ────────────────────────────────────────────────
+
+
+// ── RESET ────────────────────────────────────────────────────────
+function resetAll() {
+  predictionResult = null;
+  chatHistory = [];
+  document.getElementById('chatFab').style.display = 'none';
+  document.getElementById('chatPanel').className = 'chat-panel';
+  document.getElementById('chatMessages').innerHTML = '';
+  document.getElementById('quickReplies').style.display = 'flex';
+  document.getElementById('loadingState').style.display = 'block';
+  document.getElementById('resultsState').style.display = 'none';
+  ['ls1','ls2','ls3','ls4','ls5'].forEach((s,i) => document.getElementById(s).className = 'loading-step'+(i===0?' active':''));
+  goTo(1);
+}
+
+// ── INIT ─────────────────────────────────────────────────────────
+buildSteps();
+updateSteps(1);
+updateBMI();
+document.getElementById('height').addEventListener('input', () => {
+  document.getElementById('heightVal').textContent = document.getElementById('height').value;
+  updateBMI();
+});
+document.getElementById('weight').addEventListener('input', () => {
+  document.getElementById('weightVal').textContent = document.getElementById('weight').value;
+  updateBMI();
+});
+</script>
+</body>
+</html>
